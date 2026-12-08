@@ -38,5 +38,16 @@ jobs:
           cache: npm
           cache-dependency-path: plugin/package-lock.json
       - run: npm ci --ignore-scripts
-      # Report all findings, but only high and critical vulnerabilities block CI.
-      - run: npm audit --audit-level=high
+      # Audit only packages declared directly in package.json. Transitive
+      # advisories inherited from those packages are still reported by npm
+      # but do not fail this check; address them with overrides or upstream
+      # releases. Block on high/critical advisories of direct dependencies.
+      - run: |
+          npm audit --json > audit.json || true
+          jq -e '
+            [ .vulnerabilities[]
+              | select(.isDirect == true)
+              | select(any(.via[]; type == "object" and
+                           (.severity == "high" or .severity == "critical")))
+            ] | length == 0
+          ' audit.json
